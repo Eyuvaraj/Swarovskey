@@ -4,6 +4,7 @@ import { Piano88 } from './components/Piano88';
 import { useMIDI } from './hooks/useMIDI';
 import { MidiWizard } from './components/MidiWizard';
 import { FreePlay } from './components/FreePlay';
+import { ScoreDisplay } from './components/ScoreDisplay';
 
 // Simple Icon Components
 const Icons = {
@@ -71,7 +72,7 @@ interface DeviceConfig {
   range: { min: number; max: number };
 }
 
-type ViewState = 'DASHBOARD' | 'PLAY';
+type ViewState = 'DASHBOARD' | 'PLAY' | 'LESSONS';
 
 const App: React.FC = () => {
   const { isSupported, inputs, error } = useMIDI();
@@ -174,6 +175,8 @@ const App: React.FC = () => {
           title="Lessons" 
           subtitle="Guided Courses" 
           icon={<Icons.Activity />} 
+          onClick={() => setView('LESSONS')}
+          active={true}
         />
         <DashboardCard 
           title="Practice" 
@@ -198,6 +201,27 @@ const App: React.FC = () => {
     </div>
   );
 
+  const renderLessons = () => (
+    <div className="flex flex-col gap-6 w-full animate-in fade-in duration-300">
+        <div className="flex items-center gap-4 mb-4">
+           <button 
+             onClick={() => setView('DASHBOARD')}
+             className="p-2 hover:bg-black hover:text-white border border-transparent hover:border-black rounded-full transition-all"
+             aria-label="Back"
+           >
+             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+           </button>
+           <h2 className="text-xl font-bold uppercase tracking-widest">Lessons</h2>
+        </div>
+        
+        <div className="bg-white border border-gray-100 p-8">
+            <h3 className="text-lg font-bold mb-4">Music XML Rendering Test</h3>
+            <ScoreDisplay />
+            <p className="mt-4 text-xs text-gray-400">Powered by OpenSheetMusicDisplay</p>
+        </div>
+    </div>
+  );
+
   return (
     <Layout>
       {view === 'DASHBOARD' && renderDashboard()}
@@ -210,6 +234,8 @@ const App: React.FC = () => {
           onBack={() => setView('DASHBOARD')}
         />
       )}
+
+      {view === 'LESSONS' && renderLessons()}
 
       {/* MIDI Wizard Modal */}
       {showWizard && (
