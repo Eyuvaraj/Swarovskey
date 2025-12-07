@@ -11,6 +11,7 @@ export const useMetronome = () => {
   const [bpm, setBpm] = useState(120);
   const [signature, setSignature] = useState<TimeSignature>({ count: 4, value: 4 });
   const [currentBeat, setCurrentBeat] = useState<number>(-1); // 0-indexed
+  const [volume, setVolume] = useState<number>(-10); // dB
 
   // Refs for Tone objects to persist across renders
   const synthRef = useRef<Tone.MembraneSynth | null>(null);
@@ -31,15 +32,21 @@ export const useMetronome = () => {
       },
     }).toDestination();
     
-    // Lower volume slightly to not overpower piano
-    synth.volume.value = -10;
+    synth.volume.value = volume;
     
     synthRef.current = synth;
 
     return () => {
       synth.dispose();
     };
-  }, []);
+  }, []); // Run once on mount
+
+  // Sync Volume
+  useEffect(() => {
+    if (synthRef.current) {
+        synthRef.current.volume.rampTo(volume, 0.1);
+    }
+  }, [volume]);
 
   // Sync BPM
   useEffect(() => {
@@ -136,6 +143,8 @@ export const useMetronome = () => {
     setBpm,
     signature,
     setSignature,
-    currentBeat
+    currentBeat,
+    volume,
+    setVolume
   };
 };
