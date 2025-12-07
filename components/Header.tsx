@@ -2,19 +2,33 @@ import React from 'react';
 
 export const Header: React.FC = () => {
   return (
-    <header className="w-full bg-black text-white py-6 px-8 flex items-center justify-between sticky top-0 z-50 border-b border-gray-800 shadow-sm">
-      <div className="flex items-center gap-2">
-        {/* Simple stylized icon or just text */}
-        <div className="w-3 h-3 bg-white rounded-full"></div>
-        <h1 className="text-2xl font-bold tracking-[0.2em] uppercase">
+    <header className="w-full bg-black text-white py-4 px-6 md:px-8 flex items-center justify-between sticky top-0 z-50 border-b border-gray-800 shadow-md">
+      <div className="flex items-center gap-3">
+        {/* Logo Icon */}
+        <div className="w-4 h-4 border border-white rotate-45 flex items-center justify-center">
+          <div className="w-2 h-2 bg-white"></div>
+        </div>
+        <h1 className="text-xl md:text-2xl font-bold tracking-[0.25em] uppercase select-none">
           swarovskey
         </h1>
       </div>
-      <nav className="hidden md:flex gap-6 text-sm font-light text-gray-300">
-        <span className="hover:text-white cursor-pointer transition-colors">Tutor</span>
-        <span className="hover:text-white cursor-pointer transition-colors">Settings</span>
-        <span className="hover:text-white cursor-pointer transition-colors">About</span>
+      
+      <nav className="hidden md:flex gap-8 text-xs md:text-sm font-medium tracking-widest text-gray-400">
+        <span className="hover:text-white cursor-pointer transition-colors duration-200">HOME</span>
+        <span className="hover:text-white cursor-pointer transition-colors duration-200">LEARN</span>
+        <span className="hover:text-white cursor-pointer transition-colors duration-200">LESSONS</span>
+        <span className="hover:text-white cursor-pointer transition-colors duration-200">PRACTICE</span>
+        <span className="hover:text-white cursor-pointer transition-colors duration-200">PLAY</span>
       </nav>
+
+      <div className="flex items-center gap-4">
+        <button className="text-gray-400 hover:text-white transition-colors" aria-label="Settings">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.47a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.39a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+        </button>
+      </div>
     </header>
   );
 };
