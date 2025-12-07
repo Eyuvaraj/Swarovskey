@@ -4,8 +4,11 @@ import React, { useMemo } from 'react';
 export type KeyStatus = 'active' | 'correct' | 'wrong' | 'guide';
 
 export interface Piano88Props {
-  /** Map of MIDI number to status */
+  /** Map of MIDI number to status (Game logic) */
   activeKeys?: Record<number, KeyStatus>;
+  /** Map of MIDI number to velocity (User input) - Overrides activeKeys if present */
+  playedNotes?: Record<number, number>;
+  
   /** Start MIDI note (default 21 for A0) */
   startNote?: number;
   /** End MIDI note (default 108 for C8) */
@@ -36,6 +39,7 @@ const getNoteName = (midi: number, showOctave: boolean) => {
 
 export const Piano88: React.FC<Piano88Props> = ({
   activeKeys = {},
+  playedNotes = {},
   startNote = 21, // A0
   endNote = 108, // C8
   validRange,
@@ -58,25 +62,16 @@ export const Piano88: React.FC<Piano88Props> = ({
     for (let i = startNote; i <= endNote; i++) {
       const isBlack = isBlackKey(i);
       
-      // We calculate position based on white keys.
-      // If it's a white key, it takes up space.
-      // If it's a black key, it overlays between white keys without advancing X fully.
-      
       let x = currentX;
       let width = whiteKeyWidth;
       let height = whiteKeyHeight;
-      let zIndex = 0; // CSS order doesn't work inside SVG same way, we render whites first then blacks
+      let zIndex = 0;
 
       if (isBlack) {
-        // Black keys are shifted left to overlap the boundary
-        // Standard offset is roughly centered on the line
         x = currentX - (blackKeyWidth / 2);
         width = blackKeyWidth;
         height = blackKeyHeight;
         zIndex = 10;
-      } else {
-        // Advance X only for white keys
-        // We defer the increment until after pushing the key data
       }
 
       result.push({
@@ -105,29 +100,45 @@ export const Piano88: React.FC<Piano88Props> = ({
   const blackKeys = keys.items.filter(k => k.isBlack);
 
   const getKeyColor = (midi: number, isBlack: boolean, status?: KeyStatus) => {
+    // If playing, override color
+    if (playedNotes[midi] !== undefined) {
+      return 'fill-cyan-400';
+    }
+
     if (!status) return isBlack ? 'fill-black' : 'fill-white';
     
     switch (status) {
       case 'active': return 'fill-blue-500';
       case 'correct': return 'fill-green-500';
       case 'wrong': return 'fill-red-500';
-      case 'guide': return isBlack ? 'fill-yellow-900' : 'fill-yellow-100'; // Subtle guide
+      case 'guide': return isBlack ? 'fill-yellow-900' : 'fill-yellow-100';
       default: return isBlack ? 'fill-black' : 'fill-white';
     }
+  };
+
+  const getKeyOpacity = (midi: number) => {
+    const velocity = playedNotes[midi];
+    if (velocity !== undefined) {
+      // Scale velocity (0-127) to opacity (0.3 - 1.0)
+      // We want distinct visual difference between soft and loud
+      return 0.3 + (velocity / 127) * 0.7;
+    }
+    return 1;
   };
 
   return (
     <div className={`w-full overflow-x-auto ${className}`}>
       <svg
         viewBox={`0 0 ${keys.totalWidth} ${whiteKeyHeight}`}
-        className="w-full h-auto min-w-[800px]" // Min width ensures it doesn't squish too much on mobile
+        className="w-full h-auto min-w-[800px]"
         preserveAspectRatio="none"
       >
         {/* Render White Keys First */}
         {whiteKeys.map((key) => {
           const status = activeKeys[key.midi];
           const isDimmed = validRange && (key.midi < validRange.start || key.midi > validRange.end);
-          
+          const isPlayed = playedNotes[key.midi] !== undefined;
+
           return (
             <g key={key.midi} onClick={() => onKeyClick && onKeyClick(key.midi)}>
               <rect
@@ -136,12 +147,13 @@ export const Piano88: React.FC<Piano88Props> = ({
                 width={key.width}
                 height={key.height}
                 className={`
-                  stroke-gray-300 stroke-1 transition-colors duration-100 ease-out
+                  stroke-gray-300 stroke-1 transition-colors duration-75 ease-out
                   ${getKeyColor(key.midi, false, status)}
                   ${isDimmed ? 'opacity-30' : ''}
-                  hover:opacity-90 cursor-pointer
+                  ${!isPlayed ? 'hover:opacity-90' : ''} cursor-pointer
                 `}
-                rx={3} // Rounded corners at bottom
+                style={{ fillOpacity: getKeyOpacity(key.midi) }}
+                rx={3}
                 ry={3}
               />
               {/* Note Label */}
@@ -163,6 +175,7 @@ export const Piano88: React.FC<Piano88Props> = ({
         {blackKeys.map((key) => {
           const status = activeKeys[key.midi];
           const isDimmed = validRange && (key.midi < validRange.start || key.midi > validRange.end);
+          const isPlayed = playedNotes[key.midi] !== undefined;
 
           return (
             <rect
@@ -173,18 +186,19 @@ export const Piano88: React.FC<Piano88Props> = ({
               height={key.height}
               onClick={() => onKeyClick && onKeyClick(key.midi)}
               className={`
-                stroke-black stroke-1 transition-colors duration-100 ease-out
+                stroke-black stroke-1 transition-colors duration-75 ease-out
                 ${getKeyColor(key.midi, true, status)}
                 ${isDimmed ? 'opacity-30' : ''}
-                hover:opacity-80 cursor-pointer
+                ${!isPlayed ? 'hover:opacity-80' : ''} cursor-pointer
               `}
+              style={{ fillOpacity: getKeyOpacity(key.midi) }}
               rx={1}
               ry={1}
             />
           );
         })}
 
-        {/* Top Border Accent (Felt line) */}
+        {/* Top Border Accent */}
         <rect x="0" y="0" width={keys.totalWidth} height="4" className="fill-red-900" />
       </svg>
     </div>

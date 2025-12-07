@@ -3,6 +3,7 @@ import { Layout } from './components/Layout';
 import { Piano88 } from './components/Piano88';
 import { useMIDI } from './hooks/useMIDI';
 import { MidiWizard } from './components/MidiWizard';
+import { FreePlay } from './components/FreePlay';
 
 // Simple Icon Components
 const Icons = {
@@ -34,10 +35,13 @@ interface DashboardCardProps {
   subtitle: string;
   icon: React.ReactNode;
   active?: boolean;
+  onClick?: () => void;
 }
 
-const DashboardCard: React.FC<DashboardCardProps> = ({ title, subtitle, icon, active = false }) => (
-  <div className={`
+const DashboardCard: React.FC<DashboardCardProps> = ({ title, subtitle, icon, active = false, onClick }) => (
+  <div 
+    onClick={onClick}
+    className={`
     group relative p-8 border transition-all duration-300 cursor-pointer
     ${active 
       ? 'bg-black text-white border-black' 
@@ -67,10 +71,13 @@ interface DeviceConfig {
   range: { min: number; max: number };
 }
 
+type ViewState = 'DASHBOARD' | 'PLAY';
+
 const App: React.FC = () => {
   const { isSupported, inputs, error } = useMIDI();
   const [showWizard, setShowWizard] = useState(false);
   const [activeDevice, setActiveDevice] = useState<DeviceConfig | null>(null);
+  const [view, setView] = useState<ViewState>('DASHBOARD');
 
   // Load from session storage on mount
   useEffect(() => {
@@ -95,101 +102,114 @@ const App: React.FC = () => {
     setShowWizard(false);
   };
 
+  const renderDashboard = () => (
+    <div className="flex flex-col gap-8 w-full animate-in fade-in duration-300">
+        
+      {/* MIDI Config Status Strip */}
+      <div className={`
+        w-full p-4 rounded-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border transition-colors duration-300
+        ${error 
+          ? 'bg-red-50 border-red-200' 
+          : activeDevice 
+            ? 'bg-green-50 border-green-200' 
+            : 'bg-gray-50 border-gray-200'}
+      `}>
+        <div className="flex items-center gap-3">
+          <div className={`
+            p-2 border rounded-full
+            ${error ? 'bg-white border-red-200 text-red-500' : activeDevice ? 'bg-white border-green-200 text-green-500' : 'bg-white border-gray-200 text-gray-400'}
+          `}>
+            {error ? <Icons.AlertTriangle /> : activeDevice ? <Icons.CheckCircle /> : <Icons.Cable />}
+          </div>
+          <div>
+            <h4 className={`text-sm font-bold uppercase tracking-wider ${error ? 'text-red-900' : activeDevice ? 'text-green-900' : 'text-gray-900'}`}>
+              {error ? 'MIDI Error' : activeDevice ? 'Device Connected' : 'MIDI Config'}
+            </h4>
+            <p className={`text-xs ${error ? 'text-red-600' : activeDevice ? 'text-green-700' : 'text-gray-500'}`}>
+              {error 
+                ? error 
+                : activeDevice 
+                  ? `${activeDevice.name} (${activeDevice.range.max - activeDevice.range.min + 1} Keys)` 
+                  : 'No device configured.'}
+            </p>
+          </div>
+        </div>
+        
+        {!error && (
+            <button 
+            onClick={() => setShowWizard(true)}
+            className={`
+              px-6 py-2 border text-xs font-bold uppercase tracking-widest transition-all
+              ${activeDevice 
+                ? 'bg-white border-green-900 text-green-900 hover:bg-green-900 hover:text-white' 
+                : 'bg-black border-black text-white hover:bg-gray-800'}
+            `}
+          >
+            {activeDevice ? 'Reconfigure' : 'Setup MIDI'}
+          </button>
+        )}
+      </div>
+
+      {/* Visualizer (Dashboard Preview) */}
+      {activeDevice && (
+          <div className="w-full border border-gray-200 p-8 flex flex-col items-center justify-center bg-white shadow-sm">
+              <h3 className="text-xs uppercase tracking-widest text-gray-400 mb-4">Device Config Preview</h3>
+              <Piano88 
+                  activeKeys={{}} 
+                  validRange={{ start: activeDevice.range.min, end: activeDevice.range.max }}
+                  showNoteNames={true}
+                  showOctaveNumbers={true}
+              />
+          </div>
+      )}
+
+      {/* Main Action Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <DashboardCard 
+          title="Learn" 
+          subtitle="Theory & Basics" 
+          icon={<Icons.Book />} 
+        />
+        <DashboardCard 
+          title="Lessons" 
+          subtitle="Guided Courses" 
+          icon={<Icons.Activity />} 
+        />
+        <DashboardCard 
+          title="Practice" 
+          subtitle="Daily Exercises" 
+          icon={<Icons.Music />} 
+        />
+        <DashboardCard 
+          title="Play" 
+          subtitle="Free Play Mode" 
+          icon={<Icons.Piano />} 
+          onClick={() => setView('PLAY')}
+          active={true}
+        />
+      </div>
+
+      {/* Developer / Debug Info (Optional) */}
+      {!activeDevice && !error && (
+          <div className="mt-8 p-4 border border-dashed border-gray-300 text-gray-400 text-xs text-center">
+              Connect a MIDI device and click "Setup MIDI" to begin.
+          </div>
+      )}
+    </div>
+  );
+
   return (
     <Layout>
-      <div className="flex flex-col gap-8 w-full">
-        
-        {/* MIDI Config Status Strip */}
-        <div className={`
-          w-full p-4 rounded-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border transition-colors duration-300
-          ${error 
-            ? 'bg-red-50 border-red-200' 
-            : activeDevice 
-              ? 'bg-green-50 border-green-200' 
-              : 'bg-gray-50 border-gray-200'}
-        `}>
-          <div className="flex items-center gap-3">
-            <div className={`
-              p-2 border rounded-full
-              ${error ? 'bg-white border-red-200 text-red-500' : activeDevice ? 'bg-white border-green-200 text-green-500' : 'bg-white border-gray-200 text-gray-400'}
-            `}>
-              {error ? <Icons.AlertTriangle /> : activeDevice ? <Icons.CheckCircle /> : <Icons.Cable />}
-            </div>
-            <div>
-              <h4 className={`text-sm font-bold uppercase tracking-wider ${error ? 'text-red-900' : activeDevice ? 'text-green-900' : 'text-gray-900'}`}>
-                {error ? 'MIDI Error' : activeDevice ? 'Device Connected' : 'MIDI Config'}
-              </h4>
-              <p className={`text-xs ${error ? 'text-red-600' : activeDevice ? 'text-green-700' : 'text-gray-500'}`}>
-                {error 
-                  ? error 
-                  : activeDevice 
-                    ? `${activeDevice.name} (${activeDevice.range.max - activeDevice.range.min + 1} Keys)` 
-                    : 'No device configured.'}
-              </p>
-            </div>
-          </div>
-          
-          {!error && (
-             <button 
-             onClick={() => setShowWizard(true)}
-             className={`
-               px-6 py-2 border text-xs font-bold uppercase tracking-widest transition-all
-               ${activeDevice 
-                 ? 'bg-white border-green-900 text-green-900 hover:bg-green-900 hover:text-white' 
-                 : 'bg-black border-black text-white hover:bg-gray-800'}
-             `}
-           >
-             {activeDevice ? 'Reconfigure' : 'Setup MIDI'}
-           </button>
-          )}
-        </div>
-
-        {/* Visualizer (Only if device is configured) */}
-        {activeDevice && (
-            <div className="w-full border border-gray-200 p-8 flex flex-col items-center justify-center bg-white shadow-sm">
-                <h3 className="text-xs uppercase tracking-widest text-gray-400 mb-4">Device Preview</h3>
-                <Piano88 
-                    activeKeys={{}} 
-                    validRange={{ start: activeDevice.range.min, end: activeDevice.range.max }}
-                    showNoteNames={true}
-                    showOctaveNumbers={true}
-                />
-            </div>
-        )}
-
-        {/* Main Action Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <DashboardCard 
-            title="Learn" 
-            subtitle="Theory & Basics" 
-            icon={<Icons.Book />} 
-            active={true}
-          />
-          <DashboardCard 
-            title="Lessons" 
-            subtitle="Guided Courses" 
-            icon={<Icons.Activity />} 
-          />
-          <DashboardCard 
-            title="Practice" 
-            subtitle="Daily Exercises" 
-            icon={<Icons.Music />} 
-          />
-          <DashboardCard 
-            title="Play" 
-            subtitle="Free Play Mode" 
-            icon={<Icons.Piano />} 
-          />
-        </div>
-
-        {/* Developer / Debug Info (Optional) */}
-        {!activeDevice && !error && (
-            <div className="mt-8 p-4 border border-dashed border-gray-300 text-gray-400 text-xs text-center">
-                Connect a MIDI device and click "Setup MIDI" to begin.
-            </div>
-        )}
-
-      </div>
+      {view === 'DASHBOARD' && renderDashboard()}
+      
+      {view === 'PLAY' && (
+        <FreePlay 
+          deviceId={activeDevice?.id || null}
+          inputs={inputs}
+          validRange={activeDevice?.range ? { start: activeDevice.range.min, end: activeDevice.range.max } : undefined}
+          onBack={() => setView('DASHBOARD')}
+        />
+      )}
 
       {/* MIDI Wizard Modal */}
       {showWizard && (
