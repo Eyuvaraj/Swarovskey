@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Layout } from './components/Layout';
 import { Piano88 } from './components/Piano88';
+import { useMIDI } from './hooks/useMIDI';
+import { MidiWizard } from './components/MidiWizard';
 
-// Simple Icon Components for internal use
+// Simple Icon Components
 const Icons = {
   Piano: () => (
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2c5.52 0 10 4.48 10 10s-4.48 10-10 10S2 17.52 2 12 6.48 2 12 2zm0 18c4.41 0 8-3.59 8-8s-3.59-8-8-8-8 3.59-8 8 3.59 8 8 8z"/><path d="M16 12h2"/><path d="M6 12h2"/><path d="M10 12h4"/><path d="M12 12v4"/><path d="M10 16h4"/></svg>
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2c5.52 0 10 4.48 10 10s-4.48 10-10 10S2 17.52 2 12 6.48 2 12 2zm0 18c4.41 0 8-3.59 8-8s-3.59-8-8-8-8 3.59-8 8 8 3.59 8 8 8z"/><path d="M16 12h2"/><path d="M6 12h2"/><path d="M10 12h4"/><path d="M12 12v4"/><path d="M10 16h4"/></svg>
   ),
   Book: () => (
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
@@ -18,6 +20,12 @@ const Icons = {
   ),
   Cable: () => (
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12h2"/><path d="M20 12h2"/><path d="M13 18c0 2.21-1.79 4-4 4s-4-1.79-4-4"/><path d="M17 6c0-2.21-1.79-4-4-4S9 3.79 9 6"/><path d="M13 18v-5"/><path d="M9 13v5"/><path d="M9 6v5"/><path d="M13 6v5"/></svg>
+  ),
+  CheckCircle: () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+  ),
+  AlertTriangle: () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
   )
 };
 
@@ -53,94 +61,144 @@ const DashboardCard: React.FC<DashboardCardProps> = ({ title, subtitle, icon, ac
   </div>
 );
 
+interface DeviceConfig {
+  name: string;
+  id: string;
+  range: { min: number; max: number };
+}
+
 const App: React.FC = () => {
+  const { isSupported, inputs, error } = useMIDI();
+  const [showWizard, setShowWizard] = useState(false);
+  const [activeDevice, setActiveDevice] = useState<DeviceConfig | null>(null);
+
+  // Load from session storage on mount
+  useEffect(() => {
+    const saved = sessionStorage.getItem('swarovskey_midi_device');
+    if (saved) {
+      try {
+        setActiveDevice(JSON.parse(saved));
+      } catch (e) {
+        console.error("Failed to parse saved device info", e);
+      }
+    }
+  }, []);
+
+  const handleSetupComplete = (input: MIDIInput, range: { min: number; max: number }) => {
+    const config: DeviceConfig = {
+      name: input.name || 'Unknown Device',
+      id: input.id,
+      range
+    };
+    setActiveDevice(config);
+    sessionStorage.setItem('swarovskey_midi_device', JSON.stringify(config));
+    setShowWizard(false);
+  };
+
   return (
     <Layout>
       <div className="flex flex-col gap-8 w-full">
         
         {/* MIDI Config Status Strip */}
-        <div className="w-full bg-gray-50 border border-gray-200 p-4 rounded-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className={`
+          w-full p-4 rounded-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border transition-colors duration-300
+          ${error 
+            ? 'bg-red-50 border-red-200' 
+            : activeDevice 
+              ? 'bg-green-50 border-green-200' 
+              : 'bg-gray-50 border-gray-200'}
+        `}>
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-white border border-gray-200 rounded-full text-gray-400">
-              <Icons.Cable />
+            <div className={`
+              p-2 border rounded-full
+              ${error ? 'bg-white border-red-200 text-red-500' : activeDevice ? 'bg-white border-green-200 text-green-500' : 'bg-white border-gray-200 text-gray-400'}
+            `}>
+              {error ? <Icons.AlertTriangle /> : activeDevice ? <Icons.CheckCircle /> : <Icons.Cable />}
             </div>
             <div>
-              <h4 className="text-sm font-bold uppercase tracking-wider text-gray-900">MIDI Config</h4>
-              <p className="text-xs text-gray-500">No device detected. Please connect your keyboard.</p>
+              <h4 className={`text-sm font-bold uppercase tracking-wider ${error ? 'text-red-900' : activeDevice ? 'text-green-900' : 'text-gray-900'}`}>
+                {error ? 'MIDI Error' : activeDevice ? 'Device Connected' : 'MIDI Config'}
+              </h4>
+              <p className={`text-xs ${error ? 'text-red-600' : activeDevice ? 'text-green-700' : 'text-gray-500'}`}>
+                {error 
+                  ? error 
+                  : activeDevice 
+                    ? `${activeDevice.name} (${activeDevice.range.max - activeDevice.range.min + 1} Keys)` 
+                    : 'No device configured.'}
+              </p>
             </div>
           </div>
-          <button className="px-6 py-2 bg-white border border-gray-900 text-black text-xs font-bold uppercase tracking-widest hover:bg-black hover:text-white transition-all">
-            Scan Devices
-          </button>
+          
+          {!error && (
+             <button 
+             onClick={() => setShowWizard(true)}
+             className={`
+               px-6 py-2 border text-xs font-bold uppercase tracking-widest transition-all
+               ${activeDevice 
+                 ? 'bg-white border-green-900 text-green-900 hover:bg-green-900 hover:text-white' 
+                 : 'bg-black border-black text-white hover:bg-gray-800'}
+             `}
+           >
+             {activeDevice ? 'Reconfigure' : 'Setup MIDI'}
+           </button>
+          )}
         </div>
 
-        {/* Dashboard Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 flex-grow">
+        {/* Visualizer (Only if device is configured) */}
+        {activeDevice && (
+            <div className="w-full border border-gray-200 p-8 flex flex-col items-center justify-center bg-white shadow-sm">
+                <h3 className="text-xs uppercase tracking-widest text-gray-400 mb-4">Device Preview</h3>
+                <Piano88 
+                    activeKeys={{}} 
+                    validRange={{ start: activeDevice.range.min, end: activeDevice.range.max }}
+                    showNoteNames={true}
+                    showOctaveNumbers={true}
+                />
+            </div>
+        )}
+
+        {/* Main Action Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <DashboardCard 
             title="Learn" 
-            subtitle="Theory fundamentals, sight-reading, and rhythm basics." 
-            icon={<Icons.Book />}
-          />
-          <DashboardCard 
-            title="Lessons" 
-            subtitle="Guided courses ranging from beginner to virtuoso." 
-            icon={<Icons.Piano />}
+            subtitle="Theory & Basics" 
+            icon={<Icons.Book />} 
             active={true}
           />
           <DashboardCard 
+            title="Lessons" 
+            subtitle="Guided Courses" 
+            icon={<Icons.Activity />} 
+          />
+          <DashboardCard 
             title="Practice" 
-            subtitle="Free play mode with real-time feedback and scales." 
-            icon={<Icons.Activity />}
+            subtitle="Daily Exercises" 
+            icon={<Icons.Music />} 
           />
           <DashboardCard 
             title="Play" 
-            subtitle="Gamified songs and challenges. Beat your high score." 
-            icon={<Icons.Music />}
+            subtitle="Free Play Mode" 
+            icon={<Icons.Piano />} 
           />
         </div>
 
-        {/* Component Dev Preview (To be removed or integrated later) */}
-        <div className="w-full mt-8 p-6 border border-gray-200 bg-white shadow-sm">
-            <div className="flex justify-between items-center mb-6">
-                <h3 className="text-sm font-bold uppercase tracking-widest text-gray-400">Component Preview: Piano88</h3>
-                <span className="text-xs text-gray-400 bg-gray-100 px-2 py-1">v1.0.0</span>
+        {/* Developer / Debug Info (Optional) */}
+        {!activeDevice && !error && (
+            <div className="mt-8 p-4 border border-dashed border-gray-300 text-gray-400 text-xs text-center">
+                Connect a MIDI device and click "Setup MIDI" to begin.
             </div>
-            
-            <Piano88 
-                showNoteNames={true}
-                showOctaveNumbers={true}
-                activeKeys={{
-                    60: 'active', // Middle C
-                    64: 'correct', // E (Major Third)
-                    67: 'correct', // G (Fifth)
-                    71: 'wrong',  // B (Major Seventh - marked wrong for demo)
-                    72: 'guide'   // C5 (Octave - marked guide)
-                }}
-                validRange={{ start: 21, end: 108 }}
-                onKeyClick={(midi) => console.log('Clicked:', midi)}
-            />
-        </div>
-
-        {/* Home / Recent Section */}
-        <div className="mt-8 border-t border-gray-100 pt-8">
-          <h2 className="text-2xl font-light text-gray-900 mb-6">Welcome Back</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center text-gray-400 py-12 border border-dashed border-gray-200 rounded-sm">
-            <div className="flex flex-col items-center gap-2">
-              <span className="text-4xl font-light text-black">0</span>
-              <span className="text-xs uppercase tracking-widest">Day Streak</span>
-            </div>
-            <div className="flex flex-col items-center gap-2">
-              <span className="text-4xl font-light text-black">0%</span>
-              <span className="text-xs uppercase tracking-widest">Accuracy</span>
-            </div>
-            <div className="flex flex-col items-center gap-2">
-              <span className="text-4xl font-light text-black">0h</span>
-              <span className="text-xs uppercase tracking-widest">Practice Time</span>
-            </div>
-          </div>
-        </div>
+        )}
 
       </div>
+
+      {/* MIDI Wizard Modal */}
+      {showWizard && (
+        <MidiWizard 
+            inputs={inputs} 
+            onComplete={handleSetupComplete} 
+            onCancel={() => setShowWizard(false)} 
+        />
+      )}
     </Layout>
   );
 };
