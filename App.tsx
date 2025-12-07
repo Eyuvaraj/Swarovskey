@@ -1,5 +1,6 @@
 import React from 'react';
 import { Layout } from './components/Layout';
+import { Piano88 } from './components/Piano88';
 
 // Simple Icon Components for internal use
 const Icons = {
@@ -96,6 +97,28 @@ const App: React.FC = () => {
             subtitle="Gamified songs and challenges. Beat your high score." 
             icon={<Icons.Music />}
           />
+        </div>
+
+        {/* Component Dev Preview (To be removed or integrated later) */}
+        <div className="w-full mt-8 p-6 border border-gray-200 bg-white shadow-sm">
+            <div className="flex justify-between items-center mb-6">
+                <h3 className="text-sm font-bold uppercase tracking-widest text-gray-400">Component Preview: Piano88</h3>
+                <span className="text-xs text-gray-400 bg-gray-100 px-2 py-1">v1.0.0</span>
+            </div>
+            
+            <Piano88 
+                showNoteNames={true}
+                showOctaveNumbers={true}
+                activeKeys={{
+                    60: 'active', // Middle C
+                    64: 'correct', // E (Major Third)
+                    67: 'correct', // G (Fifth)
+                    71: 'wrong',  // B (Major Seventh - marked wrong for demo)
+                    72: 'guide'   // C5 (Octave - marked guide)
+                }}
+                validRange={{ start: 21, end: 108 }}
+                onKeyClick={(midi) => console.log('Clicked:', midi)}
+            />
         </div>
 
         {/* Home / Recent Section */}
