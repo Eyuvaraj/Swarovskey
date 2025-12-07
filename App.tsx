@@ -4,7 +4,6 @@ import { Piano88 } from './components/Piano88';
 import { useMIDI } from './hooks/useMIDI';
 import { MidiWizard } from './components/MidiWizard';
 import { FreePlay } from './components/FreePlay';
-import { SoundProvider, useSound } from './contexts/SoundContext';
 
 // Simple Icon Components
 const Icons = {
@@ -39,41 +38,32 @@ interface DashboardCardProps {
   onClick?: () => void;
 }
 
-const DashboardCard: React.FC<DashboardCardProps> = ({ title, subtitle, icon, active = false, onClick }) => {
-  const { playSound } = useSound();
-  
-  const handleClick = () => {
-    playSound('click');
-    onClick && onClick();
-  };
-
-  return (
-    <div 
-      onClick={handleClick}
-      className={`
-      group relative p-8 border transition-all duration-300 cursor-pointer
-      ${active 
-        ? 'bg-black text-white border-black' 
-        : 'bg-white border-gray-200 hover:border-black hover:shadow-lg text-black'}
+const DashboardCard: React.FC<DashboardCardProps> = ({ title, subtitle, icon, active = false, onClick }) => (
+  <div 
+    onClick={onClick}
+    className={`
+    group relative p-8 border transition-all duration-300 cursor-pointer
+    ${active 
+      ? 'bg-black text-white border-black' 
+      : 'bg-white border-gray-200 hover:border-black hover:shadow-lg text-black'}
+  `}>
+    <div className={`
+      absolute top-6 right-6 opacity-20 transition-opacity duration-300 group-hover:opacity-100
+      ${active ? 'text-white' : 'text-black'}
     `}>
-      <div className={`
-        absolute top-6 right-6 opacity-20 transition-opacity duration-300 group-hover:opacity-100
-        ${active ? 'text-white' : 'text-black'}
-      `}>
-        {icon}
-      </div>
-      <div className="h-full flex flex-col justify-end mt-8">
-        <h3 className="text-xl font-bold uppercase tracking-widest mb-2">{title}</h3>
-        <p className={`
-          text-sm font-light 
-          ${active ? 'text-gray-400' : 'text-gray-500'}
-        `}>
-          {subtitle}
-        </p>
-      </div>
+      {icon}
     </div>
-  );
-};
+    <div className="h-full flex flex-col justify-end mt-8">
+      <h3 className="text-xl font-bold uppercase tracking-widest mb-2">{title}</h3>
+      <p className={`
+        text-sm font-light 
+        ${active ? 'text-gray-400' : 'text-gray-500'}
+      `}>
+        {subtitle}
+      </p>
+    </div>
+  </div>
+);
 
 interface DeviceConfig {
   name: string;
@@ -83,12 +73,11 @@ interface DeviceConfig {
 
 type ViewState = 'DASHBOARD' | 'PLAY';
 
-const AppContent: React.FC = () => {
+const App: React.FC = () => {
   const { isSupported, inputs, error } = useMIDI();
   const [showWizard, setShowWizard] = useState(false);
   const [activeDevice, setActiveDevice] = useState<DeviceConfig | null>(null);
   const [view, setView] = useState<ViewState>('DASHBOARD');
-  const { playSound } = useSound();
 
   // Load from session storage on mount
   useEffect(() => {
@@ -148,10 +137,7 @@ const AppContent: React.FC = () => {
         
         {!error && (
             <button 
-            onClick={() => {
-              playSound('click');
-              setShowWizard(true);
-            }}
+            onClick={() => setShowWizard(true)}
             className={`
               px-6 py-2 border text-xs font-bold uppercase tracking-widest transition-all
               ${activeDevice 
@@ -183,19 +169,16 @@ const AppContent: React.FC = () => {
           title="Learn" 
           subtitle="Theory & Basics" 
           icon={<Icons.Book />} 
-          onClick={() => {}} 
         />
         <DashboardCard 
           title="Lessons" 
           subtitle="Guided Courses" 
           icon={<Icons.Activity />} 
-          onClick={() => {}} 
         />
         <DashboardCard 
           title="Practice" 
           subtitle="Daily Exercises" 
           icon={<Icons.Music />} 
-          onClick={() => {}} 
         />
         <DashboardCard 
           title="Play" 
@@ -224,10 +207,7 @@ const AppContent: React.FC = () => {
           deviceId={activeDevice?.id || null}
           inputs={inputs}
           validRange={activeDevice?.range ? { start: activeDevice.range.min, end: activeDevice.range.max } : undefined}
-          onBack={() => {
-            playSound('nav');
-            setView('DASHBOARD');
-          }}
+          onBack={() => setView('DASHBOARD')}
         />
       )}
 
@@ -236,21 +216,10 @@ const AppContent: React.FC = () => {
         <MidiWizard 
             inputs={inputs} 
             onComplete={handleSetupComplete} 
-            onCancel={() => {
-              playSound('click');
-              setShowWizard(false);
-            }} 
+            onCancel={() => setShowWizard(false)} 
         />
       )}
     </Layout>
-  );
-};
-
-const App: React.FC = () => {
-  return (
-    <SoundProvider>
-      <AppContent />
-    </SoundProvider>
   );
 };
 

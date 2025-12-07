@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Piano88 } from './Piano88';
-import { useSound } from '../contexts/SoundContext';
 
 interface MidiWizardProps {
   inputs: MIDIInput[];
@@ -20,7 +19,6 @@ export const MidiWizard: React.FC<MidiWizardProps> = ({ inputs, onComplete, onCa
   const [highNote, setHighNote] = useState<number | null>(null);
   
   const selectedInputRef = useRef<MIDIInput | null>(null);
-  const { playSound } = useSound();
 
   // Helper to handle incoming MIDI messages during calibration
   const handleMidiMessage = (event: MIDIMessageEvent) => {
@@ -56,7 +54,6 @@ export const MidiWizard: React.FC<MidiWizardProps> = ({ inputs, onComplete, onCa
 
     if (step === 'CALIBRATE_LOW') {
       setLowNote(detectedNote);
-      playSound('click'); // Feedback
       // Auto-advance after short delay to let user see feedback
       setTimeout(() => {
           setDetectedNote(null);
@@ -70,31 +67,26 @@ export const MidiWizard: React.FC<MidiWizardProps> = ({ inputs, onComplete, onCa
         return;
       }
       setHighNote(detectedNote);
-      playSound('click'); // Feedback
       setTimeout(() => {
           setDetectedNote(null);
           setStep('CONFIRM');
-          // Play Hero sound only when we reach the CONFIRM step
-          playSound('success');
       }, 500);
     }
-  }, [detectedNote, step, lowNote, playSound]);
+  }, [detectedNote, step, lowNote]);
 
   const handleDeviceSelect = (id: string) => {
     setSelectedDeviceId(id);
-    playSound('click');
     setStep('CALIBRATE_LOW');
   };
 
   const handleFinish = () => {
     if (selectedInputRef.current && lowNote !== null && highNote !== null) {
-      playSound('click');
       onComplete(selectedInputRef.current, { min: lowNote, max: highNote });
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100] backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100] backdrop-blur-sm">
       <div className="bg-white p-8 max-w-2xl w-full shadow-2xl border border-gray-200">
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-2xl font-bold uppercase tracking-widest">MIDI Setup</h2>
@@ -120,10 +112,10 @@ export const MidiWizard: React.FC<MidiWizardProps> = ({ inputs, onComplete, onCa
                     <button
                       key={input.id}
                       onClick={() => handleDeviceSelect(input.id)}
-                      className="text-left p-4 border border-gray-200 hover:bg-black hover:text-white transition-all font-medium flex justify-between items-center group"
+                      className="text-left p-4 border border-gray-200 hover:bg-black hover:text-white transition-all font-medium flex justify-between items-center"
                     >
                       <span>{input.name}</span>
-                      <span className="text-xs uppercase tracking-wider opacity-50 group-hover:opacity-100">{input.manufacturer}</span>
+                      <span className="text-xs uppercase tracking-wider opacity-50">{input.manufacturer}</span>
                     </button>
                   ))}
                 </div>
@@ -133,7 +125,7 @@ export const MidiWizard: React.FC<MidiWizardProps> = ({ inputs, onComplete, onCa
 
           {/* STEP 2: CALIBRATE LOW */}
           {step === 'CALIBRATE_LOW' && (
-            <div className="flex flex-col items-center gap-6 text-center animate-in slide-in-from-right-4 duration-300">
+            <div className="flex flex-col items-center gap-6 text-center">
               <div>
                 <h3 className="text-xl font-bold mb-2">Identify Range</h3>
                 <p className="text-gray-600">Please press the <strong className="text-black">LOWEST</strong> key on your keyboard.</p>
@@ -149,7 +141,7 @@ export const MidiWizard: React.FC<MidiWizardProps> = ({ inputs, onComplete, onCa
 
           {/* STEP 3: CALIBRATE HIGH */}
           {step === 'CALIBRATE_HIGH' && (
-            <div className="flex flex-col items-center gap-6 text-center animate-in slide-in-from-right-4 duration-300">
+            <div className="flex flex-col items-center gap-6 text-center">
               <div>
                 <h3 className="text-xl font-bold mb-2">Identify Range</h3>
                 <p className="text-gray-600">Great. Now press the <strong className="text-black">HIGHEST</strong> key on your keyboard.</p>
@@ -165,7 +157,7 @@ export const MidiWizard: React.FC<MidiWizardProps> = ({ inputs, onComplete, onCa
 
           {/* STEP 4: CONFIRM */}
           {step === 'CONFIRM' && (
-             <div className="flex flex-col items-center gap-6 text-center animate-in zoom-in-95 duration-300">
+             <div className="flex flex-col items-center gap-6 text-center">
              <div>
                <h3 className="text-xl font-bold mb-2">Setup Complete</h3>
                <p className="text-gray-600">Your device has been configured.</p>
