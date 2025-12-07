@@ -3,6 +3,7 @@ import { Piano88 } from './Piano88';
 import { useMidiInput } from '../hooks/useMidiInput';
 import { ActivityWaveform } from './ActivityWaveform';
 import { useAudio } from '../hooks/useAudio';
+import { Metronome } from './Metronome';
 
 interface FreePlayProps {
   deviceId: string | null;
@@ -14,21 +15,6 @@ interface FreePlayProps {
 export const FreePlay: React.FC<FreePlayProps> = ({ deviceId, inputs, validRange, onBack }) => {
   const activeNotes = useMidiInput(deviceId, inputs);
   const { startAudio, playNote, stopNote, isReady } = useAudio();
-
-  // Handle Audio Triggering
-  // We compare current activeNotes to previous state to trigger NoteOn/NoteOff
-  // However, useMidiInput returns a fresh object every update.
-  // We can just iterate activeNotes to trigger attacks, but handling release is trickier
-  // without tracking previous state.
-  // For simplicity in this milestone, we will use a dedicated effect to sync Audio with Inputs.
-  // But actually, Piano88 is visual. The Sound should be event driven.
-  // Ideally useMidiInput should expose events or we intercept them.
-  // Let's modify useMidiInput logic locally or just accept that "ActiveNotes" state 
-  // isn't ideal for "Triggers".
-  
-  // Strategy: We will mount the audio engine. The user MUST click to start it.
-  
-  // We need a ref to track which notes are currently sounding to release them.
   const soundingNotes = React.useRef<Set<number>>(new Set());
 
   useEffect(() => {
@@ -56,7 +42,7 @@ export const FreePlay: React.FC<FreePlayProps> = ({ deviceId, inputs, validRange
 
 
   return (
-    <div className="flex flex-col gap-6 animate-in fade-in duration-300">
+    <div className="flex flex-col gap-6 animate-in fade-in duration-300 pb-12">
       {/* Header Bar */}
       <div className="flex items-center justify-between border-b border-gray-100 pb-4">
         <div className="flex items-center gap-4">
@@ -84,24 +70,41 @@ export const FreePlay: React.FC<FreePlayProps> = ({ deviceId, inputs, validRange
         </div>
       </div>
 
-      {/* Visualizer Area */}
-      <div className="bg-white border border-gray-100 rounded-sm p-8 shadow-sm flex flex-col items-center">
-         <ActivityWaveform activeNotes={activeNotes} />
-         
-         <div className="w-full mt-8">
-            <Piano88 
-                playedNotes={activeNotes}
-                validRange={validRange}
-                showNoteNames={true}
-                showOctaveNumbers={true}
-            />
-         </div>
-         
-         <p className="mt-8 text-xs text-gray-400 text-center max-w-md">
-            {isReady 
-                ? "Audio Engine Active. Play your keyboard." 
-                : "Click 'Enable Sound' to hear your playing."}
-         </p>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Main Piano & Visualizer Area */}
+        <div className="lg:col-span-2 bg-white border border-gray-100 rounded-sm p-8 shadow-sm flex flex-col items-center">
+            <ActivityWaveform activeNotes={activeNotes} />
+            
+            <div className="w-full mt-8">
+                <Piano88 
+                    playedNotes={activeNotes}
+                    validRange={validRange}
+                    showNoteNames={true}
+                    showOctaveNumbers={true}
+                />
+            </div>
+            
+            <p className="mt-8 text-xs text-gray-400 text-center max-w-md">
+                {isReady 
+                    ? "Audio Engine Active. Play your keyboard." 
+                    : "Click 'Enable Sound' to hear your playing."}
+            </p>
+        </div>
+
+        {/* Tools Side Panel */}
+        <div className="lg:col-span-1 flex flex-col gap-6">
+            <Metronome />
+            
+            {/* Future tools can go here (e.g., Recorder, Scale Helper) */}
+            <div className="p-6 border border-gray-200 bg-gray-50 rounded-sm">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Instructions</h3>
+                <ul className="text-xs text-gray-600 space-y-2 list-disc pl-4">
+                    <li>Use the Metronome to practice timing.</li>
+                    <li>Adjust tempo using the slider.</li>
+                    <li>Select different time signatures for complex rhythms.</li>
+                </ul>
+            </div>
+        </div>
       </div>
     </div>
   );
