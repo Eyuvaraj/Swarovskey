@@ -1,6 +1,6 @@
 
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { generateSightReadingXML, KEY_SIGNATURES } from '../utils/MusicXMLGenerator';
 import { ScoreDisplay } from '../components/ScoreDisplay';
 import { Piano88 } from '../components/Piano88';
@@ -30,6 +30,7 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
   // Game State
   const [xml, setXml] = useState<string>('');
   const [osmdInstance, setOsmdInstance] = useState<OpenSheetMusicDisplay | null>(null);
+  const [waitingForOsmd, setWaitingForOsmd] = useState(false);
   
   const activeNotes = useMidiInput(deviceId, inputs);
   
@@ -63,22 +64,23 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
     setParsedRange({ min, max });
   }, [minNoteText, maxNoteText]);
 
-  // Initial XML Generation
-  useEffect(() => {
-    if (!rangeError) {
-        handleGenerate();
-    }
-  }, [parsedRange, selectedKey, bars]); 
 
-  const handleGenerate = () => {
+  const handleStartSession = () => {
     if (rangeError) return;
+    
+    // 1. Generate XML
     const newXml = generateSightReadingXML({
         keySignatureName: selectedKey,
         minNote: parsedRange.min,
         maxNote: parsedRange.max,
         bars: bars
     });
+    
+    // 2. Set State to trigger render
     setXml(newXml);
+    setWaitingForOsmd(true);
+    
+    // If we were already playing, stop first (safety)
     if (status === 'PLAYING') stopGame();
   };
 
@@ -86,6 +88,15 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
       setOsmdInstance(osmd);
       osmd.cursor.CursorOptions.color = "#3b82f6"; // Blue cursor
       osmd.cursor.CursorOptions.alpha = 0.5;
+
+      // 3. Start Game once OSMD is ready
+      if (waitingForOsmd) {
+          // Small timeout to ensure OSMD render is stable
+          setTimeout(() => {
+              startGame();
+              setWaitingForOsmd(false);
+          }, 100);
+      }
   };
 
   // Calculate Result Metrics
@@ -115,22 +126,19 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
             
             {/* Play Controls */}
             <div className="flex items-center gap-2">
-                {status === 'IDLE' || status === 'FINISHED' ? (
-                    <button 
-                        onClick={startGame} 
-                        disabled={!!rangeError}
-                        className="px-6 py-2 bg-black text-white font-bold uppercase tracking-widest hover:bg-gray-800 disabled:opacity-50"
-                    >
-                        {status === 'FINISHED' ? 'Restart' : 'Start Session'}
+                {status === 'PLAYING' ? (
+                    <button onClick={stopGame} className="px-6 py-2 border border-red-500 text-red-500 font-bold uppercase tracking-widest hover:bg-red-50">
+                        Stop Session
                     </button>
                 ) : (
-                    <button onClick={stopGame} className="px-6 py-2 border border-red-500 text-red-500 font-bold uppercase tracking-widest hover:bg-red-50">
-                        Stop
+                    <button 
+                        onClick={handleStartSession} 
+                        disabled={!!rangeError || waitingForOsmd}
+                        className="px-6 py-2 bg-black text-white font-bold uppercase tracking-widest hover:bg-gray-800 disabled:opacity-50"
+                    >
+                        {xml ? 'Restart Session' : 'Start Session'}
                     </button>
                 )}
-                 <button onClick={handleGenerate} className="px-4 py-2 text-xs border border-gray-200 text-gray-500 font-bold uppercase tracking-widest hover:bg-gray-50 hover:text-black ml-2">
-                    Regenerate
-                </button>
             </div>
         </div>
 
@@ -154,7 +162,7 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
             <div className="flex flex-col gap-1">
                 <label className="text-[10px] uppercase tracking-widest text-gray-400">Length: {bars} Bars</label>
                 <input 
-                    type="range" min="8" max="32" step="4"
+                    type="range" min="4" max="32" step="4"
                     value={bars}
                     onChange={(e) => setBars(Number(e.target.value))}
                     className="accent-black"
@@ -193,7 +201,16 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
           
           {/* Sheet Music Area */}
           <div className="flex-grow bg-white border border-gray-200 shadow-sm p-4 overflow-hidden flex flex-col items-center justify-center min-h-[300px]">
-             {xml && <ScoreDisplay musicXml={xml} onLoad={handleScoreLoad} />}
+             {!xml ? (
+                 <div className="text-center">
+                    <div className="text-gray-300 mb-4">
+                        <svg className="w-16 h-16 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" /></svg>
+                    </div>
+                    <p className="text-gray-500 font-medium">Configure settings above and click Start Session.</p>
+                 </div>
+             ) : (
+                 <ScoreDisplay musicXml={xml} onLoad={handleScoreLoad} />
+             )}
           </div>
 
           {/* Virtual Piano Overlay */}
@@ -233,7 +250,7 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
                           </div>
                       </div>
 
-                      <button onClick={startGame} className="w-full px-8 py-4 bg-black text-white font-bold uppercase tracking-widest hover:bg-gray-800 transition-colors">
+                      <button onClick={handleStartSession} className="w-full px-8 py-4 bg-black text-white font-bold uppercase tracking-widest hover:bg-gray-800 transition-colors">
                           Start New Session
                       </button>
                   </div>
