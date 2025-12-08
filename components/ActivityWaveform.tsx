@@ -5,7 +5,7 @@ interface ActivityWaveformProps {
 }
 
 export const ActivityWaveform: React.FC<ActivityWaveformProps> = ({ activeNotes }) => {
-  const velocities = Object.values(activeNotes);
+  const velocities: number[] = Object.values(activeNotes);
   const count = velocities.length;
   
   // Calculate average velocity for "intensity"

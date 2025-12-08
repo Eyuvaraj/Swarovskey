@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { Layout } from './components/Layout';
 import { Piano88 } from './components/Piano88';
@@ -5,6 +6,7 @@ import { useMIDI } from './hooks/useMIDI';
 import { MidiWizard } from './components/MidiWizard';
 import { FreePlay } from './components/FreePlay';
 import { ScoreDisplay } from './components/ScoreDisplay';
+import { GrandStaffIntro } from './views/GrandStaffIntro';
 
 // Simple Icon Components
 const Icons = {
@@ -72,7 +74,7 @@ interface DeviceConfig {
   range: { min: number; max: number };
 }
 
-type ViewState = 'DASHBOARD' | 'PLAY' | 'LESSONS';
+type ViewState = 'DASHBOARD' | 'PLAY' | 'LESSONS' | 'GRAND_STAFF';
 
 const App: React.FC = () => {
   const { isSupported, inputs, error } = useMIDI();
@@ -151,32 +153,21 @@ const App: React.FC = () => {
         )}
       </div>
 
-      {/* Visualizer (Dashboard Preview) */}
-      {activeDevice && (
-          <div className="w-full border border-gray-200 p-8 flex flex-col items-center justify-center bg-white shadow-sm">
-              <h3 className="text-xs uppercase tracking-widest text-gray-400 mb-4">Device Config Preview</h3>
-              <Piano88 
-                  activeKeys={{}} 
-                  validRange={{ start: activeDevice.range.min, end: activeDevice.range.max }}
-                  showNoteNames={true}
-                  showOctaveNumbers={true}
-              />
-          </div>
-      )}
-
       {/* Main Action Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <DashboardCard 
           title="Learn" 
-          subtitle="Theory & Basics" 
+          subtitle="Sight Reading Intro" 
           icon={<Icons.Book />} 
+          active={true}
+          onClick={() => setView('GRAND_STAFF')}
         />
         <DashboardCard 
           title="Lessons" 
           subtitle="Guided Courses" 
           icon={<Icons.Activity />} 
           onClick={() => setView('LESSONS')}
-          active={true}
+          
         />
         <DashboardCard 
           title="Practice" 
@@ -192,10 +183,16 @@ const App: React.FC = () => {
         />
       </div>
 
-      {/* Developer / Debug Info (Optional) */}
-      {!activeDevice && !error && (
-          <div className="mt-8 p-4 border border-dashed border-gray-300 text-gray-400 text-xs text-center">
-              Connect a MIDI device and click "Setup MIDI" to begin.
+      {/* Visualizer (Dashboard Preview) */}
+      {activeDevice && (
+          <div className="w-full border border-gray-200 p-8 flex flex-col items-center justify-center bg-white shadow-sm mt-4">
+              <h3 className="text-xs uppercase tracking-widest text-gray-400 mb-4">Device Config Preview</h3>
+              <Piano88 
+                  activeKeys={{}} 
+                  validRange={{ start: activeDevice.range.min, end: activeDevice.range.max }}
+                  showNoteNames={true}
+                  showOctaveNumbers={true}
+              />
           </div>
       )}
     </div>
@@ -232,6 +229,14 @@ const App: React.FC = () => {
           inputs={inputs}
           validRange={activeDevice?.range ? { start: activeDevice.range.min, end: activeDevice.range.max } : undefined}
           onBack={() => setView('DASHBOARD')}
+        />
+      )}
+
+      {view === 'GRAND_STAFF' && (
+        <GrandStaffIntro 
+            deviceId={activeDevice?.id || null} 
+            inputs={inputs}
+            onBack={() => setView('DASHBOARD')}
         />
       )}
 
