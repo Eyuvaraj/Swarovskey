@@ -1,11 +1,13 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+
+import React, { useState, useEffect } from 'react';
 import { generateSightReadingXML, KEY_SIGNATURES } from '../utils/MusicXMLGenerator';
 import { ScoreDisplay } from '../components/ScoreDisplay';
 import { Piano88 } from '../components/Piano88';
 import { useMidiInput } from '../hooks/useMidiInput';
 import { useGrandStaffGame } from '../hooks/useGrandStaffGame';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+import { noteNameToMidi, midiToNoteName } from '../utils/noteHelpers';
 
 interface GrandStaffIntroProps {
   deviceId: string | null;
@@ -16,8 +18,13 @@ interface GrandStaffIntroProps {
 export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inputs, onBack }) => {
   // Config State
   const [selectedKey, setSelectedKey] = useState('C Major');
-  const [range, setRange] = useState({ min: 48, max: 72 }); // C3 to C5
-  const [tempo, setTempo] = useState(60);
+  
+  // Range State (Text Inputs)
+  const [minNoteText, setMinNoteText] = useState('C3');
+  const [maxNoteText, setMaxNoteText] = useState('C5');
+  const [parsedRange, setParsedRange] = useState({ min: 48, max: 72 });
+  const [rangeError, setRangeError] = useState<string | null>(null);
+
   const [bars, setBars] = useState(8);
   
   // Game State
@@ -30,41 +37,65 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
     status, 
     startGame, 
     stopGame, 
-    pauseGame,
-    resumeGame,
     stats 
-  } = useGrandStaffGame(osmdInstance, activeNotes, tempo, bars);
+  } = useGrandStaffGame(osmdInstance, activeNotes, bars);
+
+  // Parse Range Inputs
+  useEffect(() => {
+    const min = noteNameToMidi(minNoteText);
+    const max = noteNameToMidi(maxNoteText);
+
+    if (min === null || max === null) {
+        setRangeError("Invalid note format. Use C3, F#4, etc.");
+        return;
+    }
+    if (min >= max) {
+        setRangeError("Start note must be lower than End note.");
+        return;
+    }
+    // Safety Limits
+    if (min < 21 || max > 108) {
+        setRangeError("Range outside standard piano (A0-C8).");
+        return;
+    }
+
+    setRangeError(null);
+    setParsedRange({ min, max });
+  }, [minNoteText, maxNoteText]);
 
   // Initial XML Generation
   useEffect(() => {
-    handleGenerate();
-  }, []);
+    if (!rangeError) {
+        handleGenerate();
+    }
+  }, [parsedRange, selectedKey, bars]); 
 
   const handleGenerate = () => {
+    if (rangeError) return;
     const newXml = generateSightReadingXML({
         keySignatureName: selectedKey,
-        minNote: range.min,
-        maxNote: range.max,
+        minNote: parsedRange.min,
+        maxNote: parsedRange.max,
         bars: bars
     });
     setXml(newXml);
-    // If playing, stop
     if (status === 'PLAYING') stopGame();
   };
 
-  // Helper to capture OSMD instance from ScoreDisplay
-  // We need to modify ScoreDisplay to expose the instance via ref or callback?
-  // Current ScoreDisplay doesn't expose it. 
-  // Workaround: We will update ScoreDisplay to forwardRef or accept a callback.
-  // Ideally, for this milestone, we duplicate the OSMD init logic here or refactor ScoreDisplay.
-  // Let's refactor ScoreDisplay in the next step or assume we pass a callback.
-  // For now, I will modify ScoreDisplay to accept `onLoad`.
-  
   const handleScoreLoad = (osmd: OpenSheetMusicDisplay) => {
       setOsmdInstance(osmd);
       osmd.cursor.CursorOptions.color = "#3b82f6"; // Blue cursor
       osmd.cursor.CursorOptions.alpha = 0.5;
   };
+
+  // Calculate Result Metrics
+  const accuracy = stats.correct + stats.wrong > 0 
+    ? Math.round((stats.correct / (stats.correct + stats.wrong)) * 100) 
+    : 0;
+  
+  const durationSec = stats.endTime > 0 
+    ? ((stats.endTime - stats.startTime) / 1000).toFixed(1)
+    : 0;
 
   return (
     <div className="flex flex-col h-full gap-6 animate-in fade-in duration-300">
@@ -85,16 +116,16 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
             {/* Play Controls */}
             <div className="flex items-center gap-2">
                 {status === 'IDLE' || status === 'FINISHED' ? (
-                    <button onClick={startGame} className="px-6 py-2 bg-black text-white font-bold uppercase tracking-widest hover:bg-gray-800">
-                        Start Session
-                    </button>
-                ) : status === 'PLAYING' ? (
-                    <button onClick={pauseGame} className="px-6 py-2 border border-black text-black font-bold uppercase tracking-widest hover:bg-gray-50">
-                        Pause
+                    <button 
+                        onClick={startGame} 
+                        disabled={!!rangeError}
+                        className="px-6 py-2 bg-black text-white font-bold uppercase tracking-widest hover:bg-gray-800 disabled:opacity-50"
+                    >
+                        {status === 'FINISHED' ? 'Restart' : 'Start Session'}
                     </button>
                 ) : (
-                    <button onClick={resumeGame} className="px-6 py-2 bg-black text-white font-bold uppercase tracking-widest hover:bg-gray-800">
-                        Resume
+                    <button onClick={stopGame} className="px-6 py-2 border border-red-500 text-red-500 font-bold uppercase tracking-widest hover:bg-red-50">
+                        Stop
                     </button>
                 )}
                  <button onClick={handleGenerate} className="px-4 py-2 text-xs border border-gray-200 text-gray-500 font-bold uppercase tracking-widest hover:bg-gray-50 hover:text-black ml-2">
@@ -104,7 +135,7 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
         </div>
 
         {/* Config Panel */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 p-4 bg-gray-50 rounded-sm">
+        <div className={`grid grid-cols-1 md:grid-cols-4 gap-6 p-4 bg-gray-50 rounded-sm ${status === 'PLAYING' ? 'opacity-50 pointer-events-none' : ''}`}>
             {/* Key Sig */}
             <div className="flex flex-col gap-1">
                 <label className="text-[10px] uppercase tracking-widest text-gray-400">Key Signature</label>
@@ -112,7 +143,6 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
                     value={selectedKey} 
                     onChange={(e) => setSelectedKey(e.target.value)}
                     className="bg-white border border-gray-200 p-2 text-sm font-medium focus:outline-none focus:border-black"
-                    disabled={status === 'PLAYING'}
                 >
                     {KEY_SIGNATURES.map(k => (
                         <option key={k.name} value={k.name}>{k.name}</option>
@@ -120,51 +150,40 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
                 </select>
             </div>
             
-            {/* Tempo */}
-            <div className="flex flex-col gap-1">
-                <label className="text-[10px] uppercase tracking-widest text-gray-400">Tempo: {tempo} BPM</label>
-                <input 
-                    type="range" min="30" max="180" step="5"
-                    value={tempo}
-                    onChange={(e) => setTempo(Number(e.target.value))}
-                    className="accent-black"
-                    disabled={status === 'PLAYING'}
-                />
-            </div>
-
-            {/* Range */}
-            <div className="flex flex-col gap-1">
-                <label className="text-[10px] uppercase tracking-widest text-gray-400">Range (C3-C5 Default)</label>
-                <div className="flex gap-2">
-                     <select 
-                        value={range.min} 
-                        onChange={(e) => setRange(p => ({...p, min: Number(e.target.value)}))}
-                        className="w-full bg-white border border-gray-200 p-2 text-xs"
-                     >
-                         <option value={48}>C3 (Low)</option>
-                         <option value={60}>C4 (Mid)</option>
-                     </select>
-                     <select 
-                        value={range.max} 
-                        onChange={(e) => setRange(p => ({...p, max: Number(e.target.value)}))}
-                        className="w-full bg-white border border-gray-200 p-2 text-xs"
-                     >
-                         <option value={72}>C5 (High)</option>
-                         <option value={84}>C6 (Very High)</option>
-                     </select>
-                </div>
-            </div>
-
             {/* Duration */}
             <div className="flex flex-col gap-1">
-                <label className="text-[10px] uppercase tracking-widest text-gray-400">Duration: {bars} Bars</label>
+                <label className="text-[10px] uppercase tracking-widest text-gray-400">Length: {bars} Bars</label>
                 <input 
-                    type="range" min="4" max="32" step="4"
+                    type="range" min="8" max="32" step="4"
                     value={bars}
                     onChange={(e) => setBars(Number(e.target.value))}
                     className="accent-black"
-                    disabled={status === 'PLAYING'}
                 />
+            </div>
+
+            {/* Range Text Inputs */}
+            <div className="flex flex-col gap-1 md:col-span-2">
+                <label className="text-[10px] uppercase tracking-widest text-gray-400">Note Range (Start - End)</label>
+                <div className="flex gap-2 items-center">
+                    <input 
+                        type="text" 
+                        value={minNoteText}
+                        onChange={(e) => setMinNoteText(e.target.value)}
+                        className="w-20 bg-white border border-gray-200 p-2 text-sm font-bold text-center uppercase"
+                        placeholder="C3"
+                    />
+                    <span className="text-gray-400">-</span>
+                    <input 
+                        type="text" 
+                        value={maxNoteText}
+                        onChange={(e) => setMaxNoteText(e.target.value)}
+                        className="w-20 bg-white border border-gray-200 p-2 text-sm font-bold text-center uppercase"
+                        placeholder="C5"
+                    />
+                    {rangeError && (
+                        <span className="text-xs text-red-500 ml-2">{rangeError}</span>
+                    )}
+                </div>
             </div>
         </div>
       </div>
@@ -181,20 +200,41 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
           <div className="h-32 bg-gray-900 border-t-4 border-black p-2 shadow-2xl">
               <Piano88 
                   playedNotes={activeNotes} 
-                  startNote={range.min - 12} 
-                  endNote={range.max + 12}
-                  validRange={range}
+                  startNote={parsedRange.min - 5} 
+                  endNote={parsedRange.max + 5}
+                  validRange={{ start: parsedRange.min, end: parsedRange.max }}
                   showNoteNames
+                  showOctaveNumbers
               />
           </div>
 
-          {/* Status Overlay */}
+          {/* Results Overlay */}
           {status === 'FINISHED' && (
-              <div className="absolute inset-0 bg-white/80 flex items-center justify-center z-10 backdrop-blur-sm">
-                  <div className="bg-white p-8 shadow-2xl border border-black text-center">
-                      <h3 className="text-2xl font-bold uppercase mb-4">Session Complete</h3>
-                      <button onClick={startGame} className="px-8 py-3 bg-black text-white font-bold uppercase tracking-widest hover:bg-gray-800">
-                          Play Again
+              <div className="absolute inset-0 bg-white/90 flex items-center justify-center z-10 backdrop-blur-sm animate-in fade-in">
+                  <div className="bg-white p-12 shadow-2xl border border-black text-center max-w-lg w-full">
+                      <h3 className="text-3xl font-bold uppercase mb-8 tracking-widest">Session Report</h3>
+                      
+                      <div className="grid grid-cols-2 gap-8 mb-8">
+                          <div>
+                              <div className="text-4xl font-black text-green-600 mb-1">{accuracy}%</div>
+                              <div className="text-xs text-gray-400 uppercase tracking-widest">Accuracy</div>
+                          </div>
+                          <div>
+                              <div className="text-4xl font-black text-black mb-1">{durationSec}s</div>
+                              <div className="text-xs text-gray-400 uppercase tracking-widest">Time</div>
+                          </div>
+                          <div>
+                              <div className="text-xl font-bold text-gray-800">{stats.correct}</div>
+                              <div className="text-xs text-gray-400 uppercase tracking-widest">Correct Notes</div>
+                          </div>
+                           <div>
+                              <div className="text-xl font-bold text-red-500">{stats.wrong}</div>
+                              <div className="text-xs text-gray-400 uppercase tracking-widest">Misses</div>
+                          </div>
+                      </div>
+
+                      <button onClick={startGame} className="w-full px-8 py-4 bg-black text-white font-bold uppercase tracking-widest hover:bg-gray-800 transition-colors">
+                          Start New Session
                       </button>
                   </div>
               </div>

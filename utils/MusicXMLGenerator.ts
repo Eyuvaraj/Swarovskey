@@ -6,16 +6,18 @@ export const KEY_SIGNATURES = [
   { name: 'D Major', fifths: 2, root: 2, mode: 'Major' },
   { name: 'A Major', fifths: 3, root: 9, mode: 'Major' },
   { name: 'E Major', fifths: 4, root: 4, mode: 'Major' },
+  { name: 'B Major', fifths: 5, root: 11, mode: 'Major' }, // Added
+  { name: 'F# Major', fifths: 6, root: 6, mode: 'Major' }, // Added
   { name: 'F Major', fifths: -1, root: 5, mode: 'Major' },
   { name: 'Bb Major', fifths: -2, root: 10, mode: 'Major' },
   { name: 'Eb Major', fifths: -3, root: 3, mode: 'Major' },
-  { name: 'A Minor', fifths: 0, root: 9, mode: 'Minor' },
-  { name: 'E Minor', fifths: 1, root: 4, mode: 'Minor' },
+  { name: 'Ab Major', fifths: -4, root: 8, mode: 'Major' }, // Added
+  { name: 'Db Major', fifths: -5, root: 1, mode: 'Major' }, // Added
 ];
 
 const MAJOR_INTERVALS = [0, 2, 4, 5, 7, 9, 11];
-const MINOR_INTERVALS = [0, 2, 3, 5, 7, 8, 10];
 
+// Standard Note Names for lookup
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 interface GeneratorConfig {
@@ -27,69 +29,46 @@ interface GeneratorConfig {
 
 export const generateSightReadingXML = (config: GeneratorConfig): string => {
   const keySig = KEY_SIGNATURES.find(k => k.name === config.keySignatureName) || KEY_SIGNATURES[0];
-  const intervals = keySig.mode === 'Major' ? MAJOR_INTERVALS : MINOR_INTERVALS;
   
   // 1. Calculate available notes in range that fit the key
   const allowedNotes: number[] = [];
-  for (let midi = config.minNote; midi <= config.maxNote; midi++) {
+  
+  // Safety clamp
+  const safeMin = Math.max(21, config.minNote);
+  const safeMax = Math.min(108, config.maxNote);
+
+  for (let midi = safeMin; midi <= safeMax; midi++) {
     const pitchClass = midi % 12;
     // Normalize relative to root
     const relativePitch = (pitchClass - keySig.root + 12) % 12;
-    if (intervals.includes(relativePitch)) {
+    
+    // Strict Mode: Only allow diatonic notes of the scale (No accidentals outside key)
+    if (MAJOR_INTERVALS.includes(relativePitch)) {
       allowedNotes.push(midi);
     }
+  }
+
+  // Fallback if range is too small/invalid
+  if (allowedNotes.length === 0) {
+      allowedNotes.push(60); // Middle C fallback
   }
 
   // 2. Generate Measures
   let measuresXML = '';
   
+  // We generate notes for 4/4 time. 
+  // IMPORTANT: For Grand Staff in one part, we construct it as:
+  // Treble Notes -> Backup -> Bass Notes.
+  // We must ensure rests exist where notes are absent.
+  
   for (let m = 1; m <= config.bars; m++) {
-    let trebleNotes = '';
-    let bassNotes = '';
-    
-    // Generate 4 beats
-    for (let b = 0; b < 4; b++) {
-      // Pick random note
-      const midi = allowedNotes[Math.floor(Math.random() * allowedNotes.length)];
-      const noteXML = createNoteXML(midi, keySig.fifths);
-      
-      // Split Grand Staff: Middle C (60) is usually the split point.
-      // < 60 Bass, >= 60 Treble
-      if (midi >= 60) {
-        trebleNotes += noteXML;
-        bassNotes += createRestXML(); // Corresponding rest in other staff? 
-        // Actually, strictly syncing rests in one XML part is hard if we want "Grand Staff" where notes flow between staves.
-        // A cleaner way for MusicXML Grand Staff is 2 staves in one part.
-        // Staff 1 = Treble, Staff 2 = Bass.
-        // If note is Treble: <note>...<staff>1</staff></note>
-        // If note is Bass: <note>...<staff>2</staff></note>
-        // But we need to pad the OTHER staff with a rest if it's empty? 
-        // Simplification: We will assign the note to the correct staff. 
-        // MusicXML allows voices/chords, but for sight reading, we usually want one note at a time.
-        // To keep it valid 4/4: We will put a REST in the other staff.
-      } else {
-        bassNotes += createNoteXML(midi, keySig.fifths);
-        trebleNotes += createRestXML();
-      }
-    }
-
-    // However, to make a true grand staff in one part, we need <backup> tags or multiple voices.
-    // Easier pattern: 
-    // Measure:
-    //  Attributes (only on m1)
-    //  Notes for Staff 1 (Treble)
-    //  Backup duration
-    //  Notes for Staff 2 (Bass)
-    
-    // We generated 4 beats for Treble and 4 for Bass (some are rests).
-    
-    // Re-loop to separate strings properly
     let mTreble = '';
     let mBass = '';
     
     for (let b = 0; b < 4; b++) {
        const midi = allowedNotes[Math.floor(Math.random() * allowedNotes.length)];
        
+       // Split point C4 (60). >= 60 goes to Treble (Staff 1), < 60 goes to Bass (Staff 2)
        if (midi >= 60) {
          mTreble += createNoteXML(midi, keySig.fifths, 1);
          mBass += createRestXML(2);
@@ -148,36 +127,8 @@ const getAttributesXML = (fifths: number) => `
 `;
 
 const createNoteXML = (midi: number, keyFifths: number, staff: number = 1) => {
-  const stepNames = ['C', 'C', 'D', 'D', 'E', 'F', 'F', 'G', 'G', 'A', 'A', 'B'];
-  const baseStep = stepNames[midi % 12];
-  const octave = Math.floor(midi / 12) - 1;
-  
-  // Calculate accidental (alter)
-  // Simplified: In a generated scale, we usually assume the key signature handles it,
-  // but MusicXML requires <alter> if the note is sharp/flat physically?
-  // Actually, if key says F#, and we write F, we don't need alter. Renderer handles it.
-  // BUT we need to map MIDI to the correct Step.
-  // Example: In D Major (F#, C#), MIDI 66 (F#) should be Step F, Alter 1? 
-  // Or Step F with key sig handling it?
-  // Safest for random generation: Explicitly calculate if it's black key.
-  
-  // Actually, let's trust the "Key Signature" logic of MusicXML. 
-  // If we are in D Major, and we want F#, we write step F. The key sig makes it Sharp.
-  // If we wanted F Natural, we'd need alter -1 + accidental natural.
-  // Since our generator ONLY picks notes allowed in the scale, we rarely need accidentals unless it's Harmonic Minor etc.
-  // Exception: The 7th in Harmonic Minor.
-  
-  // Simplest approach: Just write the step. 
-  // But wait, D Major: F# (Midi 66). Step is F. 
-  // If we write <step>F</step>, OSMD sees Key Sig F#, so it renders F# (at the line of F). 
-  // Correct.
-  
-  // What about collision? A# (Bb) vs A#?
-  // The `allowedNotes` logic picks MIDI numbers. 
-  // We need to map MIDI to correct Diatonic Step based on Key.
-  // E.g. in F Major (Bb), MIDI 70 (Bb) -> Step B.
-  
   const step = getDiatonicStep(midi, keyFifths);
+  const octave = Math.floor(midi / 12) - 1;
   
   return `
     <note>
@@ -201,55 +152,37 @@ const createRestXML = (staff: number = 1) => `
   </note>
 `;
 
-// Helper to get 'C', 'D', 'E' etc for a given MIDI note in a specific Key
+// Helper to determine the correct XML <step> (A, B, C...) based on Key Signature
+// This prevents "A#" appearing in F Major (should be Bb), etc.
 const getDiatonicStep = (midi: number, fifths: number): string => {
   const pitchClass = midi % 12;
-  const majorScaleSteps = [0, 2, 4, 5, 7, 9, 11]; // C Major intervals
-  const C_STEPS = ['C','D','E','F','G','A','B']; // 7 steps
   
-  // This is non-trivial for all keys without a full theory library.
-  // Hack: Use a static map for the supported keys?
-  // Or just use the simple name from the array and hope OSMD resolves key sig.
-  // Problem: In F Major, A# (10) vs Bb (10). 
-  // If we blindly map 10 -> 'A#', but key is F Major (Bb), we get A# with natural sign? 
-  // No, we want Step B.
+  // Default mapping (Sharps preferred usually, Flats if flats key)
+  // But strictly, we should map to the scale degree.
   
-  // Better Hack for MVP: 
-  // Map Pitch Class to preferred Step for the Key.
-  
-  // F Major (1 flat: Bb)
-  if (fifths === -1) {
+  // Flat Keys (F, Bb, Eb, Ab, Db...)
+  if (fifths < 0) {
     if (pitchClass === 10) return 'B'; // Bb
-  }
-  // Bb Major (2 flats: Bb, Eb)
-  if (fifths === -2) {
-    if (pitchClass === 10) return 'B';
-    if (pitchClass === 3) return 'E';
-  }
-  // Eb Major (3 flats)
-  if (fifths === -3) {
-    if (pitchClass === 10) return 'B';
-    if (pitchClass === 3) return 'E';
-    if (pitchClass === 8) return 'A';
+    if (pitchClass === 3) return 'E';  // Eb
+    if (pitchClass === 8) return 'A';  // Ab
+    if (pitchClass === 1) return 'D';  // Db
+    if (pitchClass === 6) return 'G';  // Gb
   }
   
-  // G Major (1 sharp: F#)
-  if (fifths >= 1) {
-     if (pitchClass === 6) return 'F';
+  // Sharp Keys (G, D, A, E, B, F#...)
+  // G Major (F#)
+  if (fifths > 0) {
+      if (pitchClass === 6) return 'F'; // F#
   }
-  // D Major (2 sharps: F#, C#)
-  if (fifths >= 2) {
-     if (pitchClass === 1) return 'C';
-  }
-  // A Major (3 sharps: C#, F#, G#)
-  if (fifths >= 3) {
-     if (pitchClass === 8) return 'G';
-  }
-  // E Major (4 sharps: F#, C#, G#, D#)
-  if (fifths >= 4) {
-      if (pitchClass === 3) return 'D';
-  }
+  if (fifths >= 2) { if (pitchClass === 1) return 'C'; } // C#
+  if (fifths >= 3) { if (pitchClass === 8) return 'G'; } // G#
+  if (fifths >= 4) { if (pitchClass === 3) return 'D'; } // D#
+  if (fifths >= 5) { if (pitchClass === 10) return 'A'; } // A#
+  if (fifths >= 6) { if (pitchClass === 5) return 'E'; } // E# (F natural sound, but E# in key) -- Edge case midi 5 is F. 
+  // Wait, Midi 5 is F. In F# Major, E# is the 7th. E# is physically F.
+  // So if Midi is 5, and Key is F#, we return 'E'.
+  if (fifths >= 6 && pitchClass === 5) return 'E';
 
-  // Fallback default
+  // Standard Fallback
   return NOTE_NAMES[pitchClass].replace('#', '');
 };

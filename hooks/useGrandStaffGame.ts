@@ -1,194 +1,178 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import * as Tone from 'tone';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 
-export type GameStatus = 'IDLE' | 'PLAYING' | 'PAUSED' | 'FINISHED';
+export type GameStatus = 'IDLE' | 'PLAYING' | 'FINISHED';
 
 interface GameStats {
   correct: number;
-  missed: number;
   wrong: number;
-  total: number;
+  startTime: number;
+  endTime: number;
 }
 
 export const useGrandStaffGame = (
   osmd: OpenSheetMusicDisplay | null, 
   activeNotes: Record<number, number>,
-  bpm: number,
   bars: number
 ) => {
   const [status, setStatus] = useState<GameStatus>('IDLE');
-  const [currentBeat, setCurrentBeat] = useState(0);
-  const [stats, setStats] = useState<GameStats>({ correct: 0, missed: 0, wrong: 0, total: 0 });
-  const [feedback, setFeedback] = useState<'HIT' | 'MISS' | null>(null);
-
-  const loopRef = useRef<Tone.Loop | null>(null);
-  const synthRef = useRef<Tone.PolySynth | null>(null);
+  const [stats, setStats] = useState<GameStats>({ correct: 0, wrong: 0, startTime: 0, endTime: 0 });
   
-  // Track current note expectation
-  // We need to know "At beat X, what is the expected MIDI note?"
-  // Since OSMD cursor logic is complex to query synchronously in the loop, 
-  // we might just evaluate "Did they play SOMETHING?" or query OSMD cursor notes.
-  
-  // Helper to extract notes from OSMD Cursor
-  const getCursorNotes = useCallback(() => {
-    if (!osmd || !osmd.cursor) return [];
-    const notes = osmd.cursor.NotesUnderCursor();
-    // notes is array of VoiceEntry
-    const midis: number[] = [];
-    notes.forEach(voice => {
-      voice.Notes.forEach(note => {
-        // Approximate MIDI calculation from OSMD pitch
-        const halfTone = note.Pitch.FundamentalNote * 2; // OSMD logic needed here
-        // Note.Pitch.HalfTones is relative to C4?
-        // Easier: note.halfTone + 12 (octave + 1) * 12 ... 
-        // OSMD Pitch.getHalfTone() returns absolute halftones where 0 = C(-1)? 
-        // Let's use simpler relative calculation if possible.
-        // Pitch.frequency can be converted to MIDI.
-        
-        // Correct approach for OSMD v1.x:
-        // note.Pitch.getMidiFrequency() might exist, or:
-        const fundamental = note.Pitch.FundamentalNote; // 0=C, 1=D ...
-        // We need semitones.
-        // OSMD has a `halfTone` property on Pitch.
-        const midi = note.Pitch.halfTone + 12; // +12 to align? verify.
-        // Wait, OSMD halfTone is often relative to C4=60?
-        // C4 in OSMD usually 60.
-        // Let's assume note.Pitch.halfTone is the MIDI number.
-        midis.push(note.Pitch.halfTone); 
-      });
-    });
-    return midis;
-  }, [osmd]);
+  // Refs
+  const currentCursorNoteRef = useRef<number | null>(null);
 
-  // Audio Init
-  useEffect(() => {
-    const synth = new Tone.PolySynth(Tone.Synth, {
-        volume: -10
-    }).toDestination();
-    synthRef.current = synth;
-    return () => {
-        synth.dispose();
-    }
-  }, []);
-
-  useEffect(() => {
-    if (status !== 'PLAYING' || !osmd) return;
-
-    Tone.Transport.bpm.value = bpm;
+  // Helper to get expected MIDI from Cursor
+  const getExpectedMidi = (): number | null => {
+    if (!osmd || !osmd.cursor) return null;
     
-    // Safety check for existing loop
-    if (loopRef.current) loopRef.current.dispose();
+    // Safety check if cursor is valid
+    try {
+        // Cast to any[] to handle potential type definition mismatches (VoiceEntry vs Note)
+        const notes: any[] = osmd.cursor.NotesUnderCursor();
+        if (notes.length === 0) return null;
+        
+        // Assume single note for this exercise
+        // Standard OSMD: notes is VoiceEntry[], voiceEntry.Notes is Note[]
+        const note = notes[0].Notes?.[0];
+        
+        if (!note) return null;
+        
+        // Calculate MIDI from Pitch
+        // Note: OpenSheetMusicDisplay's Pitch.halfTone is absolute halftone value.
+        // A common offset is needed. Usually halfTone = MIDI - 12.
+        return note.Pitch.halfTone + 12; 
+    } catch (e) {
+        return null;
+    }
+  };
 
-    // 4/4 Time Signature assumed for Milestone 6
-    let beatIndex = 0;
-    const totalBeats = bars * 4;
+  // Color Helper
+  const colorCurrentNote = (color: string) => {
+    if (!osmd || !osmd.cursor) return;
+    try {
+        const notes: any[] = osmd.cursor.NotesUnderCursor();
+        if (notes.length > 0) {
+            const note = notes[0].Notes?.[0];
+            if (note && note.sourceNote) {
+                note.sourceNote.NoteheadColor = color;
+            }
+        }
+    } catch(e) {}
+  };
 
-    const loop = new Tone.Loop((time) => {
-      // 1. Audio Click
-      const isDownbeat = beatIndex % 4 === 0;
-      synthRef.current?.triggerAttackRelease(isDownbeat ? "C5" : "C4", "32n", time);
-
-      // 2. Schedule Visuals & Logic
-      Tone.Draw.schedule(() => {
-        if (beatIndex >= totalBeats) {
+  // Skip Rests Logic
+  const skipRests = useCallback(() => {
+    if (!osmd || !osmd.cursor) return;
+    
+    let safety = 0;
+    while (safety < 100) {
+        // Fix: Use Iterator.EndReached instead of EndOfSheet
+        if (osmd.cursor.Iterator.EndReached) {
             handleFinish();
             return;
         }
 
-        // Move Cursor
-        if (beatIndex > 0) {
-           osmd.cursor.next();
-        } else {
-           osmd.cursor.show();
-        }
-
-        // SCORING LOGIC (Simplified: Check input at the MOMENT of the beat)
-        // Ideally, we check if the user hit it *during* the previous beat.
-        // For Familiarization MVP: We just flash the cursor.
-        // But the prompt asks for stats.
+        const notes: any[] = osmd.cursor.NotesUnderCursor();
         
-        // Let's check the notes under cursor NOW.
-        // If user is holding them, GOOD.
-        const targets = getCursorNotes();
-        if (targets.length > 0) {
-            // Check overlaps with activeNotes
-            // Note: activeNotes keys are strings/numbers.
-            const pressedMidis = Object.keys(activeNotes).map(Number);
-            
-            // Simple logic: If ANY target note is pressed, count as partial success?
-            // Strict: Must press ALL targets.
-            // Since we generate single notes mostly:
-            const target = targets[0]; 
-            // We need to match target against pressed.
-            
-            // DEBUG: The OSMD halftone might be off by 12 octaves.
-            // Let's assume standard MIDI. 
-            // We will just log for now if we can't reliably get MIDI from OSMD yet without testing.
-            
-            // To be safe for this milestone without deep OSMD debugging:
-            // We focus on the "Game Flow" (Cursor moving) and Audio.
-            // We will do a basic check.
+        let hasRealNote = false;
+        if (notes.length > 0) {
+             const note = notes[0].Notes?.[0];
+             if (note && !note.isRest()) {
+                 hasRealNote = true;
+             }
         }
 
-        setCurrentBeat(beatIndex);
-        beatIndex++;
-
-      }, time);
-
-    }, "4n");
-
-    loopRef.current = loop;
-    loop.start(0);
-    Tone.Transport.start();
-
-    return () => {
-      loop.stop();
-      loop.dispose();
-      Tone.Transport.stop();
-    };
-  }, [status, bpm, bars, osmd, activeNotes, getCursorNotes]);
-
-  const startGame = async () => {
-    await Tone.start();
-    if (osmd) {
-        osmd.cursor.reset();
-        osmd.cursor.show();
+        if (hasRealNote) {
+            // Found a real note
+            currentCursorNoteRef.current = getExpectedMidi();
+            break;
+        }
+        
+        // It's a rest or empty, move next
+        osmd.cursor.next();
+        safety++;
     }
-    setStats({ correct: 0, missed: 0, wrong: 0, total: 0 });
-    setStatus('PLAYING');
+  }, [osmd]);
+
+
+  // 1. Game Loop: React to Input
+  useEffect(() => {
+    if (status !== 'PLAYING' || !osmd) return;
+
+    // Get expected note
+    const expected = currentCursorNoteRef.current;
+    
+    // If no expected note (maybe loading or end), try to find one
+    if (expected === null) {
+        skipRests();
+        return;
+    }
+
+    // Check Inputs
+    const pressedKeys = Object.keys(activeNotes).map(Number);
+    
+    if (pressedKeys.length > 0) {
+        // Is the expected note pressed?
+        if (pressedKeys.includes(expected)) {
+            // SUCCESS
+            handleCorrectInput();
+        } else {
+            // WRONG
+            handleWrongInput();
+        }
+    }
+
+  }, [activeNotes, status, osmd, skipRests]);
+
+
+  const handleCorrectInput = () => {
+     if (!osmd) return;
+
+     // 1. Visual Feedback
+     colorCurrentNote("#22c55e"); // Green
+     
+     // 2. Stats
+     setStats(prev => ({ ...prev, correct: prev.correct + 1 }));
+
+     // 3. Advance
+     osmd.cursor.next();
+     
+     // 4. Prepare next
+     skipRests();
   };
 
-  const pauseGame = () => {
-    Tone.Transport.pause();
-    setStatus('PAUSED');
+  const handleWrongInput = () => {
+      setStats(prev => ({ ...prev, wrong: prev.wrong + 1 }));
   };
 
-  const resumeGame = () => {
-    Tone.Transport.start();
+  const startGame = () => {
+    if (!osmd) return;
+    osmd.cursor.reset();
+    osmd.cursor.show();
+    setStats({ correct: 0, wrong: 0, startTime: Date.now(), endTime: 0 });
     setStatus('PLAYING');
+    skipRests(); // Move to first real note
   };
 
   const stopGame = () => {
-    Tone.Transport.stop();
-    if (loopRef.current) loopRef.current.stop();
-    if (osmd) osmd.cursor.hide();
     setStatus('IDLE');
+    if (osmd) {
+        osmd.cursor.reset();
+        osmd.cursor.hide();
+    }
   };
-  
+
   const handleFinish = () => {
-      setStatus('FINISHED');
-      Tone.Transport.stop();
+    setStatus('FINISHED');
+    setStats(prev => ({ ...prev, endTime: Date.now() }));
+    if (osmd) osmd.cursor.hide();
   };
 
   return {
     status,
     startGame,
-    pauseGame,
-    resumeGame,
     stopGame,
-    stats,
-    currentBeat
+    stats
   };
 };
