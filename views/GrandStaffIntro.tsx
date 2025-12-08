@@ -1,5 +1,4 @@
 
-
 import React, { useState, useEffect, useRef } from 'react';
 import { generateSightReadingXML, KEY_SIGNATURES } from '../utils/MusicXMLGenerator';
 import { ScoreDisplay } from '../components/ScoreDisplay';
@@ -26,6 +25,7 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
   const [rangeError, setRangeError] = useState<string | null>(null);
 
   const [bars, setBars] = useState(8);
+  const [sessionId, setSessionId] = useState(0); // Used to force-remount ScoreDisplay
   
   // Game State
   const [xml, setXml] = useState<string>('');
@@ -37,7 +37,8 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
   const { 
     status, 
     startGame, 
-    stopGame, 
+    stopGame,
+    resetGame,
     stats 
   } = useGrandStaffGame(osmdInstance, activeNotes, bars);
 
@@ -68,6 +69,9 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
   const handleStartSession = () => {
     if (rangeError) return;
     
+    // 0. Reset Game Immediately to Close Modals
+    resetGame();
+    
     // 1. Generate XML
     const newXml = generateSightReadingXML({
         keySignatureName: selectedKey,
@@ -79,9 +83,7 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
     // 2. Set State to trigger render
     setXml(newXml);
     setWaitingForOsmd(true);
-    
-    // If we were already playing, stop first (safety)
-    if (status === 'PLAYING') stopGame();
+    setSessionId(prev => prev + 1); // Force new ScoreDisplay
   };
 
   const handleScoreLoad = (osmd: OpenSheetMusicDisplay) => {
@@ -109,7 +111,7 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
     : 0;
 
   return (
-    <div className="flex flex-col h-full gap-6 animate-in fade-in duration-300">
+    <div className="flex flex-col h-full gap-6 animate-in fade-in duration-300 pb-12">
       
       {/* HEADER & CONTROLS */}
       <div className="flex flex-col gap-4 border-b border-gray-100 pb-6">
@@ -197,7 +199,7 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
       </div>
 
       {/* GAME BOARD */}
-      <div className="flex-grow flex flex-col gap-4 relative">
+      <div className="flex-grow flex flex-col gap-6 relative">
           
           {/* Sheet Music Area */}
           <div className="flex-grow bg-white border border-gray-200 shadow-sm p-4 overflow-hidden flex flex-col items-center justify-center min-h-[300px]">
@@ -209,12 +211,12 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
                     <p className="text-gray-500 font-medium">Configure settings above and click Start Session.</p>
                  </div>
              ) : (
-                 <ScoreDisplay musicXml={xml} onLoad={handleScoreLoad} />
+                 <ScoreDisplay key={sessionId} musicXml={xml} onLoad={handleScoreLoad} />
              )}
           </div>
 
-          {/* Virtual Piano Overlay */}
-          <div className="h-32 bg-gray-900 border-t-4 border-black p-2 shadow-2xl">
+          {/* Virtual Piano Overlay (FreePlay Style) */}
+          <div className="bg-white border border-gray-100 rounded-sm p-8 shadow-sm flex flex-col items-center w-full">
               <Piano88 
                   playedNotes={activeNotes} 
                   startNote={parsedRange.min - 5} 
@@ -227,7 +229,7 @@ export const GrandStaffIntro: React.FC<GrandStaffIntroProps> = ({ deviceId, inpu
 
           {/* Results Overlay */}
           {status === 'FINISHED' && (
-              <div className="absolute inset-0 bg-white/90 flex items-center justify-center z-10 backdrop-blur-sm animate-in fade-in">
+              <div className="absolute inset-0 bg-white/95 flex items-center justify-center z-20 backdrop-blur-sm animate-in fade-in">
                   <div className="bg-white p-12 shadow-2xl border border-black text-center max-w-lg w-full">
                       <h3 className="text-3xl font-bold uppercase mb-8 tracking-widest">Session Report</h3>
                       

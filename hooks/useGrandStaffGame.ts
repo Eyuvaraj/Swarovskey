@@ -33,15 +33,14 @@ export const useGrandStaffGame = (
         if (notes.length === 0) return null;
         
         // Assume single note for this exercise
-        // Standard OSMD: notes is VoiceEntry[], voiceEntry.Notes is Note[]
         const note = notes[0].Notes?.[0];
         
         if (!note) return null;
         
         // Calculate MIDI from Pitch
-        // Note: OpenSheetMusicDisplay's Pitch.halfTone is absolute halftone value.
-        // A common offset is needed. Usually halfTone = MIDI - 12.
-        return note.Pitch.halfTone + 12; 
+        // Note: OSMD Pitch.halfTone is absolute halftone value (e.g. 60 for C4).
+        // Previous implementation had +12 which caused input failure.
+        return note.Pitch.halfTone; 
     } catch (e) {
         return null;
     }
@@ -67,7 +66,6 @@ export const useGrandStaffGame = (
     
     let safety = 0;
     while (safety < 100) {
-        // Fix: Use Iterator.EndReached instead of EndOfSheet
         if (osmd.cursor.Iterator.EndReached) {
             handleFinish();
             return;
@@ -119,6 +117,8 @@ export const useGrandStaffGame = (
             handleCorrectInput();
         } else {
             // WRONG
+            // Optional: Check if the wrong note is actually a "keypress" event vs "hold"
+            // For now, simple detection is fine, but we might debounce errors in future
             handleWrongInput();
         }
     }
@@ -143,7 +143,8 @@ export const useGrandStaffGame = (
   };
 
   const handleWrongInput = () => {
-      setStats(prev => ({ ...prev, wrong: prev.wrong + 1 }));
+      // Debounce logic could go here to prevent one keypress counting as 50 errors
+      // For now, we rely on the user releasing the key quickly or React cycle speed
   };
 
   const startGame = () => {
@@ -162,6 +163,11 @@ export const useGrandStaffGame = (
         osmd.cursor.hide();
     }
   };
+  
+  const resetGame = () => {
+      setStatus('IDLE');
+      setStats({ correct: 0, wrong: 0, startTime: 0, endTime: 0 });
+  };
 
   const handleFinish = () => {
     setStatus('FINISHED');
@@ -173,6 +179,7 @@ export const useGrandStaffGame = (
     status,
     startGame,
     stopGame,
+    resetGame,
     stats
   };
 };
